@@ -32,8 +32,6 @@ def send_telegram(
     base_delay: float = DEFAULT_BASE_DELAY_S,
     max_retry_after: float = MAX_RETRY_AFTER_S,
     timeout: float = REQUEST_TIMEOUT_S,
-    post=requests.post,
-    sleep=time.sleep,
 ) -> int:
     """Send one Telegram message. Returns the Telegram message_id.
 
@@ -48,12 +46,12 @@ def send_telegram(
         backoff = base_delay * (2 ** (attempt - 1))
 
         try:
-            response = post(url, data=payload, timeout=timeout)
+            response = requests.post(url, data=payload, timeout=timeout)
         except requests.RequestException as exc:
             last_error = f"network error ({type(exc).__name__})"
             if attempt == max_attempts:
                 break
-            sleep(backoff)
+            time.sleep(backoff)
             continue
 
         try:
@@ -83,14 +81,14 @@ def send_telegram(
                     retry_after = float(parameters.get("retry_after", 0))
                 except (TypeError, ValueError):
                     retry_after = 0.0
-            sleep(min(max(retry_after, backoff), max_retry_after))
+            time.sleep(min(max(retry_after, backoff), max_retry_after))
             continue
 
         if response.status_code >= 500:
             last_error = f"Telegram server error (HTTP {response.status_code})"
             if attempt == max_attempts:
                 break
-            sleep(backoff)
+            time.sleep(backoff)
             continue
 
         detail = f": {description}" if description else ""

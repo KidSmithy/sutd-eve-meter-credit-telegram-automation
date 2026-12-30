@@ -14,6 +14,14 @@ Last Recorded Credit: S$12.40
 If the check fails, a clearly worded failure message is sent instead — never a
 made-up `$0.00`.
 
+> **Disclaimer: Windows only.** This project is built and tested for Windows
+> (Windows 10/11) using PowerShell and Windows Task Scheduler. The commands in
+> this README, `scripts\register_task.ps1`, the scheduled task, the `.venv`
+> layout and the data location under `%LOCALAPPDATA%` are all Windows-specific;
+> Linux, macOS and WSL are not supported out of the box. On another OS the core
+> Python scripts would need a different virtual-environment layout and a cron
+> or systemd timer instead of the PowerShell registration script.
+
 ## What you need to complete
 
 1. **Telegram bot** — in Telegram, talk to **@BotFather**, run `/newbot`, and
@@ -78,12 +86,8 @@ value in double quotes if it begins or ends with a space.
 | `notify.py` | Telegram `sendMessage` with bounded retries and token redaction |
 | `settings.py` | Loads `.env`, chooses the data directory |
 | `setup_credentials.py` | Optional helper: interactive `.env` writer, `find-chat-id`, `test` |
-| `discover.py` | Headed inspection run; saves a redacted HTML fixture of the real credit page and sends the discovered credit to Telegram as a test |
+| `discover.py` | Headed inspection run; saves a redacted HTML copy of the real credit page (`captured_credit.html`) and sends the discovered credit to Telegram as a test |
 | `scripts/register_task.ps1` | Registers/removes the daily Task Scheduler job at `EVS_SCHEDULE_TIME` (default 16:00) |
-| `tests/check_parser.py` | Parser checks against HTML fixtures |
-| `tests/check_logic.py` | Job, dedupe, retry, failure-message and Telegram checks with stubs |
-| `tests/check_browser.py` | Real headless Chromium against a local mock frameset portal |
-| `tests/fixtures/` | Synthetic HTML snippets plus `captured_credit.html`, the redacted real page saved by `discover.py` |
 
 ## One-time setup
 
@@ -165,9 +169,9 @@ It opens a browser, logs in with the credentials from `.env` (or lets you log
 in by hand if you pass `--manual-login` or the automatic login does not
 complete), tries `Web Calculator → View Meter Credit`, prints every frame and
 the DOM around **Last Recorded Credit**, and saves a **redacted** copy to
-`tests/fixtures/captured_credit.html`. If the automated menu click does not
-work, navigate by hand in that browser window and press Enter in the terminal
-when the credit is on screen.
+`captured_credit.html` in the repository root (gitignored). If the automated
+menu click does not work, navigate by hand in that browser window and press
+Enter in the terminal when the credit is on screen.
 
 When a credit value is read, `discover.py` also sends the same success message
 the daily job would send to your Telegram chat, so you can check bot delivery
@@ -178,10 +182,9 @@ scheduled message. Apart from the wording of the menu links it clicks
 daily job; the job repeats the same steps headlessly on its own schedule.
 
 * If discovery reads the value successfully, nothing else is needed.
-* `captured_credit.html` is a redacted copy of the real credit page and is
-  used by `tests/check_parser.py`. If the portal layout changes and discovery
-  stops finding the value, the selectors and parser in `evs.py` can be adjusted
-  using the discovery output.
+* `captured_credit.html` is a redacted copy of the real credit page. If the
+  portal layout changes and discovery stops finding the value, the selectors
+  and parser in `evs.py` can be adjusted using the discovery output.
 
 ### 4. First live check
 
@@ -289,8 +292,8 @@ delivery failed.
 contain event lines, parsed amount, and URLs with query strings and
 `;jsessionid=` stripped; they never contain passwords, tokens, cookies or
 session IDs. `discover.py` redacts emails, long digit runs (meter or account
-numbers), session IDs, your Login ID and the EVS password before saving a
-fixture.
+numbers), session IDs, your Login ID and the EVS password before saving
+`captured_credit.html`.
 
 **Where data lives** (not in the repo):
 
@@ -313,25 +316,10 @@ rejected login is reported once and not retried. If the token leaks, revoke it
 in @BotFather (`/revoke`) and put the new token in `.env`; other `.env` values
 stay as they are.
 
-## Testing
-
-```powershell
-.\.venv\Scripts\python.exe tests\check_parser.py   # 22 checks: fixtures + edge cases + real captured page
-.\.venv\Scripts\python.exe tests\check_logic.py    # 22 checks: job logic, dedupe, retries, Telegram stubs
-.\.venv\Scripts\python.exe tests\check_browser.py  # 5 checks: headless Chromium vs local mock portal
-```
-
-`check_parser.py` includes the real page captured by `discover.py`
-(`tests\fixtures\captured_credit.html`) plus synthetic edge cases.
-`check_logic.py` also covers `discover.py`'s Telegram test message and the
-`.env` loaders. `check_browser.py` uses a local mock of the portal's frameset
-(no EVS account is touched): successful login and credit read, wrong password
-→ one login POST then `LoginRejected`, renamed label → `PageChanged`, blank
-value → `PageChanged` (not `S$0.00`), unreachable host → retryable
-`TransientError`.
-
 ## Limitations
 
+* **Windows only** — setup and scheduling assume Windows with PowerShell and
+  Task Scheduler (see the disclaimer at the top).
 * The PC must be on and the user session available (unless you registered with
   `-RunWhetherLoggedOn`, in which case Windows can start it at the logon
   screen after a reboot).

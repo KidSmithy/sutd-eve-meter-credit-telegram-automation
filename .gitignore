@@ -3,3 +3,4 @@
 __pycache__/
 *.pyc
 *.tmp
+/captured_credit.html

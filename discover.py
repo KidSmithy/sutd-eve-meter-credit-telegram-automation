@@ -7,7 +7,7 @@
 Opens a visible browser, logs in (automatically with the credentials from
 .env, or manually if you prefer), tries the Web Calculator -> View Meter Credit flow,
 prints the frame structure and the DOM around "Last Recorded Credit", and saves
-a REDACTED HTML fixture to tests/fixtures/captured_credit.html.
+a REDACTED HTML copy to captured_credit.html in the repository root (gitignored).
 
 When a credit value is read, it also sends the same success message the daily
 job would send to your Telegram chat, so bot delivery and output can be tested
@@ -32,21 +32,20 @@ import evs
 import notify
 import settings as cfg
 
-DEFAULT_OUTPUT = cfg.REPO_ROOT / "tests" / "fixtures" / "captured_credit.html"
+DEFAULT_OUTPUT = cfg.REPO_ROOT / "captured_credit.html"
 SGT = ZoneInfo("Asia/Singapore")
 
 
-def send_reading_to_telegram(value, when: datetime | None = None, *, values: dict | None = None,
-                             sender=None) -> tuple[bool, str]:
+def send_reading_to_telegram(value, when: datetime | None = None, *,
+                             values: dict | None = None) -> tuple[bool, str]:
     """Send the same success message the daily job sends. Returns (sent, detail)."""
-    send = sender or notify.send_telegram
     try:
         notify_settings = cfg.load_notify_settings(values if values is not None else cfg.read_settings())
     except cfg.ConfigError as exc:
         return False, f"Telegram message skipped: {exc}"
     text = check_credit.format_success(value, when or datetime.now(SGT))
     try:
-        message_id = send(notify_settings.bot_token, notify_settings.chat_id, text)
+        message_id = notify.send_telegram(notify_settings.bot_token, notify_settings.chat_id, text)
     except notify.NotifyError as exc:
         return False, f"Telegram delivery failed: {exc}"
     return True, f"Telegram message sent (message_id={message_id}):\n{text}"

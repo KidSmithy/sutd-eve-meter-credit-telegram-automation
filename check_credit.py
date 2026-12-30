@@ -193,8 +193,8 @@ def safe_url(url: str) -> str:
 # Fetching
 # ---------------------------------------------------------------------------
 
-def fetch_with_retry(evs_settings, logger: logging.Logger, fetcher=fetch_credit,
-                     sleep=time.sleep, attempts: int = PRE_LOGIN_ATTEMPTS,
+def fetch_with_retry(evs_settings, logger: logging.Logger,
+                     attempts: int = PRE_LOGIN_ATTEMPTS,
                      delay: float = PRE_LOGIN_RETRY_DELAY_S) -> CreditReading:
     """Retry only failures that happened before the login was submitted.
 
@@ -203,7 +203,7 @@ def fetch_with_retry(evs_settings, logger: logging.Logger, fetcher=fetch_credit,
     """
     for attempt in range(1, attempts + 1):
         try:
-            return fetcher(evs_settings, on_event=logger.info)
+            return fetch_credit(evs_settings, on_event=logger.info)
         except TransientError as exc:
             if not exc.before_login or attempt == attempts:
                 raise
@@ -211,7 +211,7 @@ def fetch_with_retry(evs_settings, logger: logging.Logger, fetcher=fetch_credit,
                 "EVS portal not reachable before login (attempt %d/%d); retrying in %.0fs",
                 attempt, attempts, delay,
             )
-            sleep(delay)
+            time.sleep(delay)
     raise AssertionError("unreachable")
 
 
@@ -226,23 +226,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def run(
-    argv: list[str] | None = None,
-    *,
-    fetcher=fetch_credit,
-    sender=send_telegram,
-    now: datetime | None = None,
-    notify_loader=None,
-    evs_loader=None,
-    sleep=time.sleep,
-) -> int:
+def run(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    moment = (now or datetime.now(SGT)).astimezone(SGT)
+    moment = datetime.now(SGT)
     today = moment.date().isoformat()
     data_dir = cfg.data_dir()
     logger = setup_logging(data_dir)
-    notify_loader = notify_loader or cfg.load_notify_settings
-    evs_loader = evs_loader or cfg.load_evs_settings
 
     lock = acquire_lock(data_dir)
     if lock is None:
@@ -253,7 +242,7 @@ def run(
         values = cfg.read_settings()
 
         try:
-            notify_settings = notify_loader(values)
+            notify_settings = cfg.load_notify_settings(values)
         except cfg.ConfigError as exc:
             logger.error("Telegram is not configured, so no message can be sent: %s", exc)
             return EXIT_CONFIG
@@ -265,8 +254,8 @@ def run(
 
         reading: CreditReading | None = None
         try:
-            evs_settings = evs_loader(values)
-            reading = fetch_with_retry(evs_settings, logger, fetcher=fetcher, sleep=sleep)
+            evs_settings = cfg.load_evs_settings(values)
+            reading = fetch_with_retry(evs_settings, logger)
         except (cfg.ConfigError, LoginRejected, PageChanged, TransientError) as exc:
             reason = describe_failure(exc)
             logger.warning("Credit check failed: %s", reason)
@@ -290,7 +279,7 @@ def run(
             return EXIT_OK
 
         try:
-            message_id = sender(notify_settings.bot_token, notify_settings.chat_id, message)
+            message_id = send_telegram(notify_settings.bot_token, notify_settings.chat_id, message)
         except NotifyError as exc:
             logger.error("Telegram delivery failed: %s", exc)
             return EXIT_DELIVERY_FAILED
