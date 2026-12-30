@@ -86,7 +86,7 @@ def load_notify_settings(values: dict[str, str] | None = None) -> NotifySettings
 
     token = (values.get("TELEGRAM_BOT_TOKEN") or "").strip()
     if not token:
-        problems.append("TELEGRAM_BOT_TOKEN is not set in .env; run setup_credentials.py")
+        problems.append("TELEGRAM_BOT_TOKEN is not set in .env")
 
     chat_id = (values.get("TELEGRAM_CHAT_ID") or "").strip()
     if not chat_id:

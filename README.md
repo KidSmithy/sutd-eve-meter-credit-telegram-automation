@@ -48,8 +48,7 @@ in one file, `.env`, in the repository root:
 
 ### What goes in `.env`
 
-Copy `.env.example` to `.env` and fill it in (or let `setup_credentials.py` do
-it — see [step 2](#2-configure-env)):
+Copy `.env.example` to `.env` and fill it in (see [step 2](#2-configure-env)):
 
 ```dotenv
 # Local configuration. KEEP PRIVATE: contains the EVS password and
@@ -85,7 +84,6 @@ value in double quotes if it begins or ends with a space.
 | `evs.py` | Playwright login, navigation and the label-anchored credit parser |
 | `notify.py` | Telegram `sendMessage` with bounded retries and token redaction |
 | `settings.py` | Loads `.env`, chooses the data directory |
-| `setup_credentials.py` | Optional helper: interactive `.env` writer, `find-chat-id`, `test` |
 | `discover.py` | Headed inspection run; saves a redacted HTML copy of the real credit page (`captured_credit.html`) and sends the discovered credit to Telegram as a test |
 | `scripts/register_task.ps1` | Registers/removes the daily Task Scheduler job at `EVS_SCHEDULE_TIME` (default 16:00) |
 
@@ -105,8 +103,6 @@ python -m venv .venv
 
 ### 2. Configure `.env`
 
-#### Option A — by hand
-
 1. Create `.env` from the template and open it:
 
    ```powershell
@@ -124,36 +120,12 @@ python -m venv .venv
    ```
 
    Copy the number after `"chat":{"id":` and use it as `TELEGRAM_CHAT_ID`.
-   (That URL puts the token in the browser's history; the helper below avoids
-   that.)
+   That URL contains your bot token, so avoid sharing screenshots of it or
+   leaving it in a shared browser profile.
 4. Save the file. The optional keys (`EVS_SCHEDULE_TIME`, `EVS_LOGIN_URL`,
    `EVS_HEADLESS`) can be left as in the template; edit `EVS_SCHEDULE_TIME` to
    pick your own daily run time (24-hour `HH:MM`, e.g. `09:30`). After changing
    it, run the registration script in [step 5](#5-schedule-it) to apply it.
-
-#### Option B — helper script (optional)
-
-```powershell
-.\.venv\Scripts\python.exe setup_credentials.py
-```
-
-It asks for the Login ID, EVS password (hidden prompt), Telegram bot token
-(hidden prompt), chat ID and daily run time (24-hour `HH:MM`, default `16:00`),
-writes them to `.env`, and offers to send a test Telegram message. Blank input
-on a re-run keeps the existing value.
-
-Other helper commands:
-
-```powershell
-# List chats that messaged your bot and offer to write the single match to .env
-.\.venv\Scripts\python.exe setup_credentials.py find-chat-id
-
-# Validate .env and send a test Telegram message
-.\.venv\Scripts\python.exe setup_credentials.py test
-```
-
-Either option ends with the same `.env`; the script is a convenience, not a
-requirement.
 
 ### 3. Confirm the real post-login flow (one headed run)
 
@@ -308,9 +280,9 @@ Set `EVS_DATA_DIR` to override that location.
 
 ## Rotating credentials
 
-Edit `EVS_PASSWORD` / `TELEGRAM_BOT_TOKEN` in `.env` directly, or re-run
-`setup_credentials.py` and enter the new value. For a new bot, find the chat ID
-again and update `TELEGRAM_CHAT_ID`. After a password change, confirm the new
+Edit `EVS_PASSWORD` / `TELEGRAM_BOT_TOKEN` in `.env` directly and save the
+file. For a new bot, find the chat ID again and update `TELEGRAM_CHAT_ID`.
+After a password change, confirm the new
 password works by hand on the website before the next scheduled run; a
 rejected login is reported once and not retried. If the token leaks, revoke it
 in @BotFather (`/revoke`) and put the new token in `.env`; other `.env` values
