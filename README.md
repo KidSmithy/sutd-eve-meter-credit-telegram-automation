@@ -2,14 +2,20 @@
 
 A small Windows job that logs in to the EVS portal with a headless Chromium
 browser, follows **Web Calculator → View Meter Credit**, reads **Last Recorded
-Credit**, and sends one Telegram message a day at 16:00 Singapore time by
-default (the schedule time is set in `.env`). No AI model, no always-running
-server, no Telegram command listener.
+Credit** and **Total Balance**, and sends one Telegram message a day at 16:00
+Singapore time by default (the schedule time is set in `.env`). No AI model,
+no always-running server, no Telegram command listener.
 
 ```
 ⚡ EVS Credit — 30 Dec 2026, 4:00 PM SGT
 Last Recorded Credit: S$12.40
+Total Balance: S$12.40
 ```
+
+The `Total Balance:` line is included when the portal page shows that label;
+`Last Recorded Credit:` remains the required value. If Total Balance is not
+shown, the message contains only the Last Recorded Credit line rather than
+guessing a number.
 
 If the check fails, a clearly worded failure message is sent instead — never a
 made-up `$0.00`.
@@ -81,7 +87,7 @@ value in double quotes if it begins or ends with a space.
 | Path | Purpose |
 |---|---|
 | `check_credit.py` | Daily job entry point: lock, dedupe, scrape, format, send, record state |
-| `evs.py` | Playwright login, navigation and the label-anchored credit parser |
+| `evs.py` | Playwright login, navigation and the label-anchored parser for Last Recorded Credit and Total Balance |
 | `notify.py` | Telegram `sendMessage` with bounded retries and token redaction |
 | `settings.py` | Loads `.env`, chooses the data directory |
 | `discover.py` | Headed inspection run; saves a redacted HTML copy of the real credit page (`captured_credit.html`) and sends the discovered credit to Telegram as a test |
@@ -298,7 +304,7 @@ stay as they are.
 * Website changes, CAPTCHA or MFA on the portal will stop unattended login;
   the job reports the failure instead of guessing.
 * "Last Recorded Credit" is the meter's last recorded figure, not a live
-  reading.
+  reading; "Total Balance" is reported alongside it when the portal shows it.
 * The automation visits only the portal entry, the calculator and the meter
   credit page, once a day; make sure that fits the portal's terms of use.
 * For exactly-on-time delivery independent of this PC, move the same folder to

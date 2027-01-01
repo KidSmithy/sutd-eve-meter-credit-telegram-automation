@@ -36,14 +36,14 @@ DEFAULT_OUTPUT = cfg.REPO_ROOT / "captured_credit.html"
 SGT = ZoneInfo("Asia/Singapore")
 
 
-def send_reading_to_telegram(value, when: datetime | None = None, *,
+def send_reading_to_telegram(value, total_balance=None, when: datetime | None = None, *,
                              values: dict | None = None) -> tuple[bool, str]:
     """Send the same success message the daily job sends. Returns (sent, detail)."""
     try:
         notify_settings = cfg.load_notify_settings(values if values is not None else cfg.read_settings())
     except cfg.ConfigError as exc:
         return False, f"Telegram message skipped: {exc}"
-    text = check_credit.format_success(value, when or datetime.now(SGT))
+    text = check_credit.format_success(value, when or datetime.now(SGT), total_balance)
     try:
         message_id = notify.send_telegram(notify_settings.bot_token, notify_settings.chat_id, text)
     except notify.NotifyError as exc:
@@ -185,7 +185,8 @@ def main() -> int:
                             break
                         page.wait_for_timeout(evs.POLL_MS)
                     if reading is not None and frame is not None:
-                        print(f"SUCCESS: read credit S${reading.value:,.2f} from frame {frame.name or 'main'!r}")
+                        total = f", total balance S${reading.total_balance:,.2f}" if reading.total_balance is not None else ""
+                        print(f"SUCCESS: read credit S${reading.value:,.2f}{total} from frame {frame.name or 'main'!r}")
                         captured = frame
                     else:
                         print(f"Automated read did not find a value (status: {result.status if result else 'unknown'}).")
@@ -200,8 +201,10 @@ def main() -> int:
                     frame_previews(context)
                     return 1
                 reading, result, frame = evs.scan_for_credit(context)
-                print(f"Parse status on screen: {result.status}" +
-                      (f", value S${reading.value:,.2f}" if reading else ""))
+                detail = f", value S${reading.value:,.2f}" if reading else ""
+                if reading is not None and reading.total_balance is not None:
+                    detail += f", total balance S${reading.total_balance:,.2f}"
+                print(f"Parse status on screen: {result.status}{detail}")
                 if frame is None:
                     frame_previews(context)
                     print("\n'Last Recorded Credit' was not found in any frame. Nothing saved.")
@@ -235,7 +238,7 @@ def main() -> int:
                 print("\nTelegram: no numeric credit was parsed, so no test message was sent.")
             else:
                 print("\n--- Telegram ---")
-                _, detail = send_reading_to_telegram(reading.value, values=values)
+                _, detail = send_reading_to_telegram(reading.value, reading.total_balance, values=values)
                 print(detail)
             return 0
         finally:

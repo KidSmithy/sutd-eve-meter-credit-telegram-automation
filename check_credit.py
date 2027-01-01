@@ -54,11 +54,14 @@ def format_timestamp(when: datetime) -> str:
     return f"{when.day} {when:%b %Y}, {hour12}:{when:%M} {meridiem} SGT"
 
 
-def format_success(value: Decimal, when: datetime) -> str:
-    return (
-        f"⚡ EVS Credit — {format_timestamp(when)}\n"
-        f"Last Recorded Credit: S${value:,.2f}"
-    )
+def format_success(value: Decimal, when: datetime, total_balance: Decimal | None = None) -> str:
+    lines = [
+        f"⚡ EVS Credit — {format_timestamp(when)}",
+        f"Last Recorded Credit: S${value:,.2f}",
+    ]
+    if total_balance is not None:
+        lines.append(f"Total Balance: S${total_balance:,.2f}")
+    return "\n".join(lines)
 
 
 def format_failure(reason: str, when: datetime) -> str:
@@ -265,10 +268,11 @@ def run(argv: list[str] | None = None) -> int:
 
         if reading is not None:
             status = "ok"
-            message = format_success(reading.value, moment)
+            message = format_success(reading.value, moment, reading.total_balance)
+            total = f"S${reading.total_balance:,.2f}" if reading.total_balance is not None else "not shown"
             logger.info(
-                "Credit read: S$%s (raw %r from %s)",
-                f"{reading.value:,.2f}", reading.raw, safe_url(reading.frame_url),
+                "Credit read: S$%s (total balance %s, raw %r from %s)",
+                f"{reading.value:,.2f}", total, reading.raw, safe_url(reading.frame_url),
             )
         else:
             status = "failed"

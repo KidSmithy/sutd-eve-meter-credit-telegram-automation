@@ -1,4 +1,7 @@
-"""EVS portal automation: log in, follow Web Calculator -> View Meter Credit, read the value.
+"""EVS portal automation: log in, follow Web Calculator -> View Meter Credit, read the values.
+
+Both "Last Recorded Credit" (the primary value) and "Total Balance" (when the
+page shows it) are parsed.
 
 Only read-only navigation is performed. Nothing is ever purchased or topped up.
 
@@ -59,6 +62,8 @@ class CreditReading:
     value: Decimal
     raw: str
     frame_url: str
+    total_balance: Decimal | None = None
+    total_balance_raw: str | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +71,8 @@ class ParseResult:
     status: str
     value: Decimal | None = None
     raw: str | None = None
+    total_balance: Decimal | None = None
+    total_balance_raw: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -77,6 +84,7 @@ class ParseResult:
 # ---------------------------------------------------------------------------
 
 LABEL_RE = re.compile(r"last\s+recorded\s+credit", re.IGNORECASE)
+TOTAL_BALANCE_RE = re.compile(r"total\s+balance", re.IGNORECASE)
 _SEPARATORS_RE = re.compile(r"^[\s:：\-–—=]*")
 _CURRENCY_PREFIX = r"(?:S\$|SGD|\$)?"
 _NUMBER = r"(?:\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"
@@ -118,40 +126,57 @@ def _classify(tail: str) -> tuple[str, Decimal | None, str | None]:
     return "not_value", None, None
 
 
-def parse_credit_text(text: str) -> ParseResult:
-    """Find 'Last Recorded Credit' and the numeric value paired with it.
+def _amount_after_label(lines: list[str], label_re: re.Pattern) -> tuple[str, Decimal | None, str | None]:
+    """Find a label and the amount paired with it.
 
-    The value may be on the same line ("Last Recorded Credit: S$12.40") or on
-    the next non-empty line (the usual two-cell table row). A missing label,
-    an empty value cell and junk all produce distinct non-ok statuses; a
-    legitimate $0.00 produces ok with value 0.
+    The amount may be on the same line ("Total Balance: S$6.60") or on the
+    next non-empty line (the usual two-cell table row).
+    """
+    label_index = next((i for i, line in enumerate(lines) if label_re.search(line)), None)
+    if label_index is None:
+        return STATUS_LABEL_MISSING, None, None
+
+    label_line = lines[label_index]
+    match = label_re.search(label_line)
+    assert match is not None
+    status, value, raw = _classify(label_line[match.end():])
+    if status == STATUS_OK:
+        return STATUS_OK, value, raw
+    if status == STATUS_VALUE_INVALID:
+        return STATUS_VALUE_INVALID, None, None
+
+    next_line = next((line for line in lines[label_index + 1:] if line), None)
+    if next_line is None:
+        return STATUS_VALUE_MISSING, None, None
+
+    status, value, raw = _classify(next_line)
+    if status == STATUS_OK:
+        return STATUS_OK, value, raw
+    if status == STATUS_VALUE_INVALID:
+        return STATUS_VALUE_INVALID, None, None
+    return STATUS_VALUE_MISSING, None, None
+
+
+def parse_credit_text(text: str) -> ParseResult:
+    """Find 'Last Recorded Credit' and, when present, 'Total Balance'.
+
+    The primary value is the one paired with "Last Recorded Credit": a missing
+    label, an empty value cell and junk each produce a distinct non-ok status,
+    and a legitimate $0.00 produces ok with value 0. Total Balance is included
+    when it can be read; it never changes the primary status.
     """
     normalised = text.replace("\xa0", " ").replace("\r\n", "\n").replace("\r", "\n")
     lines = [line.strip() for line in normalised.split("\n")]
 
-    label_index = next((i for i, line in enumerate(lines) if LABEL_RE.search(line)), None)
-    if label_index is None:
-        return ParseResult(STATUS_LABEL_MISSING)
-
-    label_line = lines[label_index]
-    match = LABEL_RE.search(label_line)
-    assert match is not None
-    same_line = _classify(label_line[match.end():])
-    if same_line[0] == STATUS_OK:
-        return ParseResult(STATUS_OK, same_line[1], same_line[2])
-    if same_line[0] == STATUS_VALUE_INVALID:
-        return ParseResult(STATUS_VALUE_INVALID)
-
-    next_line = next((line for line in lines[label_index + 1:] if line), None)
-    if next_line is None:
-        return ParseResult(STATUS_VALUE_MISSING)
-
-    following = _classify(next_line)
-    if following[0] == STATUS_OK:
-        return ParseResult(STATUS_OK, following[1], following[2])
-    if following[0] == STATUS_VALUE_INVALID:
-        return ParseResult(STATUS_VALUE_INVALID)
-    return ParseResult(STATUS_VALUE_MISSING)
+    status, value, raw = _amount_after_label(lines, LABEL_RE)
+    total_status, total_value, total_raw = _amount_after_label(lines, TOTAL_BALANCE_RE)
+    return ParseResult(
+        status,
+        value,
+        raw,
+        total_value if total_status == STATUS_OK else None,
+        total_raw if total_status == STATUS_OK else None,
+    )
 
 
 _BLOCK_TAGS = {
@@ -395,7 +420,13 @@ def scan_for_credit(context) -> tuple[CreditReading | None, ParseResult, object 
         result = parse_credit_text(_frame_text(frame))
         if result.ok:
             assert result.value is not None
-            return CreditReading(result.value, result.raw or "", frame.url), result, frame
+            return CreditReading(
+                result.value,
+                result.raw or "",
+                frame.url,
+                result.total_balance,
+                result.total_balance_raw,
+            ), result, frame
         if result.status != STATUS_LABEL_MISSING:
             best, best_frame = result, frame
     return None, best, best_frame
